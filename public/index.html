@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Photo Editor Pro</title>
+<meta name="description" content="Free photo editor in your browser. Crop, filters, background removal, object detection, text, drawing and layers. Your photos stay on your device.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<script defer src="engine.js"></script>
+<script defer src="layers.js"></script>
+<script defer src="app.js"></script>
+<style>
+:root{color-scheme:light dark;
+  --stage:light-dark(#dcdfe3,#101112);--panel:light-dark(#fff,#1b1d1f);--field:light-dark(#eff1f3,#292c2f);--lift:light-dark(#fff,#42474c);
+  --line:light-dark(#dde0e4,#2f3336);--ink:light-dark(#17191c,#eef0f1);--soft:light-dark(#59616a,#a0a7ad);
+  --accent:#ff6b2c;--on:#210c02;--mark:light-dark(#b83c05,#ff8c5a);--tall:32px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+html,body{height:100%}
+body{margin:0;background:var(--panel);color:var(--ink);font:14px/1.45 'Instrument Sans',system-ui,sans-serif;overflow:hidden;
+  display:grid;grid:56px minmax(0,1fr) 36px/80px minmax(0,1fr) 312px;height:100dvh}
+button,input,select,textarea{font:inherit;color:inherit}
+button{border:0;border-radius:6px;background:var(--field);min-height:var(--tall);padding:0 12px;font-weight:600;cursor:pointer}
+button:hover:not(:disabled){background:var(--line)}
+button:disabled{opacity:.4;cursor:default}
+button.main{background:var(--accent);color:var(--on)}
+button.main:hover:not(:disabled){background:#ff8450}
+button[aria-pressed=true]{background:var(--ink);color:var(--panel)}
+:focus-visible{outline:2px solid var(--mark);outline-offset:2px}
+svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none}
+
+header{grid-column:1/-1;display:grid;grid-template-columns:minmax(max-content,1fr) minmax(0,auto) minmax(max-content,1fr);align-items:center;gap:16px;padding:0 14px;border-bottom:1px solid var(--line)}
+header>div{display:flex;align-items:center;gap:8px}
+header .end{justify-content:flex-end}
+header h1{display:flex;align-items:center;gap:10px;font-size:16px;font-weight:700;letter-spacing:-.01em;margin:0 10px 0 0;white-space:nowrap}
+header h1 img{display:block;flex:none;width:32px;height:32px}
+header h1 b{margin-left:6px;padding:1px 6px;border-radius:4px;background:var(--field);color:var(--mark);font-size:11px;letter-spacing:.02em;vertical-align:2px}
+#name{font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:36px;white-space:nowrap}
+.group{display:flex;border-radius:6px;background:var(--field)}
+.group button{padding:0 11px}
+.group button+button{box-shadow:-1px 0 var(--line)}
+#help{width:36px;padding:0;background:none}#help:hover{background:var(--field)}
+#save{padding:0 18px}
+
+nav{grid-row:2/4;overflow:auto;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:2px;padding:8px 5px}
+nav button{display:grid;justify-items:center;align-content:center;gap:3px;height:52px;flex:none;padding:0;font-size:12px;background:none;color:var(--soft)}
+nav button[aria-pressed=true]{background:var(--field);color:var(--mark)}
+nav hr{width:36px;margin:6px auto;border:0;border-top:1px solid var(--line);flex:none}
+
+#stage{position:relative;overflow:hidden;background:var(--stage);touch-action:none;cursor:grab}
+#stage.drag{cursor:grabbing}#stage.pick{cursor:crosshair}
+#frame{position:absolute;box-shadow:0 1px 3px #0005,0 12px 40px #0003;background:repeating-conic-gradient(#c9c9c9 0 25%,#f3f3f3 0 50%) 0/20px 20px}
+#frame canvas{position:absolute;inset:0;width:100%;height:100%}
+#before{clip-path:inset(0 calc(100% - var(--split,50%)) 0 0)}
+#frame.sharp canvas{image-rendering:pixelated}
+#paper,#over{position:absolute;inset:0;z-index:1;width:100%;height:100%;pointer-events:none}
+#split{position:absolute;z-index:2;top:0;bottom:0;left:var(--split,50%);width:44px;margin-left:-22px;cursor:ew-resize;touch-action:none}
+#split::before{content:'';position:absolute;inset:0 21px;background:#fff;box-shadow:0 0 4px #0008}
+#split::after{content:'‹ ›';position:absolute;top:50%;left:4px;width:36px;height:36px;margin-top:-18px;border-radius:50%;background:#fff;color:#17191c;display:grid;place-items:center;font-weight:700;box-shadow:0 1px 5px #0007}
+.tag{position:absolute;z-index:2;top:10px;padding:2px 9px;border-radius:5px;background:#000a;color:#fff;font-size:12px;pointer-events:none}
+#busy{position:absolute;z-index:2;top:0;left:0;right:0;height:2px;overflow:hidden}
+#busy::after{content:'';position:absolute;inset:0;width:35%;background:var(--accent);animation:go 1s linear infinite}
+@keyframes go{from{left:-35%}to{left:100%}}
+#drop{position:absolute;z-index:3;inset:12px;border:2px dashed var(--accent);border-radius:12px;background:color-mix(in srgb,var(--panel) 88%,transparent);display:grid;place-items:center;font-size:22px;font-weight:700;pointer-events:none}
+#welcome{position:absolute;z-index:2;top:12px;left:50%;translate:-50% 0;display:flex;align-items:center;flex-wrap:wrap;gap:8px;width:max-content;max-width:calc(100% - 24px);padding:8px 8px 8px 14px;border-radius:10px;background:var(--panel);box-shadow:0 2px 12px #0004;cursor:default}
+#status{grid-column:2;display:flex;align-items:center;justify-content:space-between;padding:0 6px 0 14px;border-top:1px solid var(--line);font-size:13px;font-variant-numeric:tabular-nums}
+#info{color:var(--soft)}
+#zoom{display:flex}#zoom button{background:none;min-height:28px;padding:0 10px}#zoom button:hover{background:var(--field)}#z100{min-width:58px}
+
+aside{grid-area:2/3/4/4;border-left:1px solid var(--line);display:flex;flex-direction:column}
+#panel{flex:1;overflow-y:auto;padding:16px 16px 28px;scrollbar-width:thin}
+#dock{flex:none;border-top:1px solid var(--line)}
+#dock summary{padding:9px 16px}
+#steps{position:relative;list-style:none;margin:0;padding:0 8px 8px;height:min(168px,20vh);overflow-y:auto;scrollbar-width:thin}
+#steps button{width:100%;min-height:28px;padding:0 8px;text-align:left;font-weight:500;font-size:13px;background:none;color:var(--soft)}
+#steps button:hover{background:var(--field)}
+#steps button[aria-pressed=true]{background:var(--field);color:var(--ink);font-weight:600;box-shadow:inset 2px 0 var(--accent)}
+#steps .later{opacity:.5}
+#hist{display:block;width:100%;height:64px;background:var(--field);border-radius:6px 6px 0 0}
+#hist path{fill-opacity:.5}
+.ends{display:flex;justify-content:space-between;color:var(--soft);font-size:12px;margin:3px 0 14px}
+aside h2{font-size:16px;line-height:1.2;margin:0 0 5px}
+aside h3{font-size:13px;margin:20px 0 7px}
+aside p{margin:0 0 10px;color:var(--soft);font-size:13px}
+.wide{width:100%}
+.row{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}
+.row>button{flex:1 0 auto}
+.seg{display:flex;gap:2px;padding:2px;margin:6px 0;border-radius:8px;background:var(--field)}
+.seg button{flex:1 1 auto;min-height:calc(var(--tall) - 4px);padding:0 6px;background:none;color:var(--soft)}
+.seg button:hover:not([aria-pressed=true]){background:none;color:var(--ink)}
+.seg button[aria-pressed=true]{background:var(--lift);color:var(--ink);box-shadow:0 1px 3px #0003}
+.cells{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:6px 0}
+.cells label{font-size:12px;color:var(--soft)}
+.cells button{align-self:end;padding:0}
+.two{grid-template-columns:1fr 1fr}.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+input[type=number],input[type=text],select,textarea{width:100%;min-height:var(--tall);border:1px solid transparent;border-radius:6px;background:var(--field);padding:0 9px}
+input[type=number]{appearance:textfield;font-variant-numeric:tabular-nums}
+input::-webkit-inner-spin-button{appearance:none}
+textarea{display:block;min-height:70px;resize:vertical;padding:7px 9px}
+.sl{display:grid;grid-template-columns:1fr 54px;align-items:center;margin:11px 0}
+.sl label{font-weight:500}
+.sl small{grid-column:1/-1;color:var(--soft);font-size:12px;line-height:1.35}
+.sl input[type=number]{min-height:26px;padding:0 7px;text-align:right}
+.sl input[type=range]{grid-column:1/-1}
+input[type=range]{appearance:none;width:100%;height:26px;margin:0;background:none;cursor:pointer}
+input[type=range]::-webkit-slider-runnable-track{height:3px;border-radius:2px;background:linear-gradient(90deg,var(--line) var(--a,0%),var(--accent) var(--a,0%) var(--b,0%),var(--line) var(--b,0%))}
+input[type=range]::-moz-range-track{height:3px;border-radius:2px;background:linear-gradient(90deg,var(--line) var(--a,0%),var(--accent) var(--a,0%) var(--b,0%),var(--line) var(--b,0%))}
+input[type=range]::-webkit-slider-thumb{appearance:none;width:16px;height:16px;margin-top:-6.5px;border-radius:50%;background:#fff;border:1px solid #0003;box-shadow:0 1px 3px #0006}
+input[type=range]::-moz-range-thumb{width:16px;height:16px;border-radius:50%;background:#fff;border:1px solid #0003;box-shadow:0 1px 3px #0006}
+.check{display:flex;align-items:center;gap:9px;min-height:var(--tall)}.check input{width:17px;height:17px;margin:0;accent-color:var(--accent)}
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.looks button{padding:0 0 4px;font-size:12px;font-weight:500;background:none;overflow:hidden}
+.looks canvas{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;margin-bottom:4px;background:var(--field)}
+.looks button[aria-pressed=true]{background:none;color:var(--mark);font-weight:700}
+.looks button[aria-pressed=true] canvas{outline:2px solid var(--accent);outline-offset:-2px}
+#opts{position:sticky;top:-16px;z-index:1;background:var(--panel);margin:0 -16px 12px;padding:4px 16px;border-block:1px solid var(--line)}
+#objects{display:grid;gap:4px;margin:8px 0}
+#objects button{display:flex;gap:10px;align-items:center;text-align:left;font-weight:400;font-size:13px;line-height:1.35;font-variant-numeric:tabular-nums;padding:5px}
+#objects button:not([aria-pressed=true]){background:none}#objects button:hover:not([aria-pressed=true]){background:var(--field)}
+#objects canvas{width:40px;height:40px;border-radius:5px;background:var(--field);flex:none}
+.proj{display:block;width:100%;height:56px;background:var(--field);border-radius:6px;margin:4px 0 10px;fill:var(--soft)}
+.colors{display:grid;grid-template-columns:repeat(9,1fr);gap:7px;margin:8px 0}
+.colors button,.colors input{width:100%;min-height:0;height:auto;aspect-ratio:1;padding:0;border-radius:50%;border:1px solid light-dark(#0004,#fff5);cursor:pointer}
+.colors button[aria-pressed=true]{outline:2px solid var(--accent);outline-offset:2px}
+.colors input{appearance:none;overflow:hidden;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red)}
+.colors input::-webkit-color-swatch-wrapper{padding:0}.colors input::-webkit-color-swatch{opacity:0}.colors input::-moz-color-swatch{opacity:0}
+#fonts{display:grid;grid-template-columns:1fr 1fr;gap:6px}#fonts button{font-size:16px;font-weight:400}
+#layerlist{list-style:none;margin:12px 0;padding:0;display:grid;gap:4px}
+#layerlist li{display:flex;gap:4px}
+#layerlist .pick{flex:1;display:flex;align-items:center;gap:10px;text-align:left}
+#layerlist .pick span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#layerlist .eye{padding:0 9px;background:none}#layerlist .off .pick{opacity:.55}
+#layerlist .base{align-items:center;gap:10px;padding:6px 12px;border:1px dashed var(--line);border-radius:6px;color:var(--soft);font-size:12px}#layerlist .base b{color:var(--ink);font-size:14px}
+#selbox{border-top:1px solid var(--line);margin-top:18px}
+#facts{display:grid;grid-template-columns:auto 1fr;gap:7px 16px;margin:10px 0}#facts dt{color:var(--soft)}#facts dd{margin:0;text-align:right;font-weight:500;overflow-wrap:anywhere}
+#panel details{border-top:1px solid var(--line);margin-top:18px;padding-top:4px}
+summary{cursor:pointer;font-weight:600;font-size:13px;padding:8px 0}
+
+dialog{border:0;border-radius:12px;background:var(--panel);color:var(--ink);padding:20px;width:min(400px,calc(100vw - 32px));box-shadow:0 20px 70px #0008}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0 0 12px;font-size:18px}
+dialog label:not(.check,.sl label){display:block;margin:12px 0;font-weight:500}
+dialog label>input:not([type=checkbox]),dialog label>select{margin-top:4px}
+#fnote{color:var(--soft);font-size:13px;margin:0}
+#helpbox{width:min(520px,calc(100vw - 32px))}#helpbox ol{padding-left:20px;margin:0 0 16px}#helpbox li{margin:6px 0}#helpbox dl{display:grid;grid-template-columns:auto 1fr;gap:5px 16px;margin:0 0 16px}#helpbox dt{font-weight:600}#helpbox dd{margin:0;color:var(--soft)}#helpbox h3{margin:0 0 8px;font-size:14px}
+#toast{position:fixed;left:50%;bottom:52px;translate:-50% 0;max-width:min(440px,calc(100vw - 32px));padding:10px 16px;border-radius:8px;background:var(--ink);color:var(--panel);font-weight:500;z-index:9}
+
+@media(pointer:coarse){:root{--tall:42px}input[type=range]{height:34px}input,select,textarea{font-size:16px!important}}
+@media(max-width:1000px){header h1 span,#reset span,#compare span{display:none}#compare{padding:0 11px}}
+@media(max-width:760px){
+  :root{--tall:42px}
+  body{grid:56px minmax(0,1fr) 40dvh 58px/minmax(0,1fr)}
+  header{grid-template-columns:auto 1fr;gap:8px;padding:0 8px}header>div{gap:6px}header h1{margin:0}#name{display:none}#open,#compare{padding:0 11px}#save{padding:0 14px}header button{min-height:40px}.group button{padding:0 9px}
+  #open span,#dock,#info{display:none}
+  #stage{grid-area:2/1}
+  #status{grid-area:2/1;align-self:end;justify-self:end;z-index:3;margin:8px;padding:2px;border:0;border-radius:8px;background:var(--panel);box-shadow:0 1px 6px #0004}
+  aside{grid-area:3/1;border-left:0;border-top:1px solid var(--line)}
+  nav{grid-area:4/1;flex-direction:row;border-right:0;border-top:1px solid var(--line);padding:3px 4px;scrollbar-width:none}nav button{flex:1 0 76px;height:100%}nav hr{display:none}
+  input,select,textarea{font-size:16px}
+  .looks{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(prefers-reduced-motion:reduce){#busy::after{animation-duration:3s}}
+@media(max-width:350px){#save svg{display:none}#save{padding:0 10px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1><img src="logo.svg" alt=""><span>Photo Editor <b>Pro</b></span></h1>
+    <button id="open" title="Open photo (Ctrl+O)" aria-label="Open photo"><svg class="i" data-i="open"></svg><span>Open photo</span></button>
+  </div>
+  <span id="name"></span>
+  <div class="end">
+    <div class="group" role="group" aria-label="History">
+      <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo"><svg class="i" data-i="undo"></svg></button>
+      <button id="redo" title="Redo (Ctrl+Shift+Z)" aria-label="Redo"><svg class="i" data-i="redo"></svg></button>
+      <button id="reset" title="Remove every change and go back to the original. You can undo this." aria-label="Start over"><svg class="i" data-i="reset"></svg><span>Start over</span></button>
+    </div>
+    <button id="compare" title="Compare before and after (\)" aria-label="Compare" aria-pressed="false"><svg class="i" data-i="compare"></svg><span>Compare</span></button>
+    <button id="help" title="How it works (?)" aria-label="Help"><svg class="i" data-i="help"></svg></button>
+    <button id="save" class="main" aria-label="Save" title="Save the finished photo (Ctrl+S)"><svg class="i" data-i="save"></svg><span>Save</span></button>
+  </div>
+</header>
+
+<nav aria-label="Tools">
+  <button data-tool="adjust" title="Light and color (A)"><svg class="i" data-i="adjust"></svg>Light</button>
+  <button data-tool="filters" title="Ready-made styles (F)"><svg class="i" data-i="filters"></svg>Filters</button>
+  <button data-tool="crop" title="Crop, turn and flip (C)"><svg class="i" data-i="crop"></svg>Crop</button>
+  <button data-tool="cutout" title="Remove the background (B)"><svg class="i" data-i="cutout"></svg>Background</button>
+  <hr>
+  <button data-tool="text" title="Add words (T)"><svg class="i" data-i="text"></svg>Text</button>
+  <button data-tool="draw" title="Draw with a brush (D)"><svg class="i" data-i="draw"></svg>Draw</button>
+  <button data-tool="layers" title="Everything on top of your photo (L)"><svg class="i" data-i="layers"></svg>Layers</button>
+  <hr>
+  <button data-tool="objects" title="Find and count objects (O)"><svg class="i" data-i="objects"></svg>Objects</button>
+  <button data-tool="details" title="Photo size and more (I)"><svg class="i" data-i="details"></svg>Details</button>
+</nav>
+
+<main id="stage">
+  <div id="frame">
+    <canvas id="view" role="img" aria-label="Edited photo"></canvas>
+    <canvas id="before" hidden></canvas>
+    <span class="tag" id="tagA" style="left:10px" hidden>Before</span><span class="tag" id="tagB" style="right:10px" hidden>After</span>
+    <div id="split" role="slider" tabindex="0" aria-label="Before and after divider" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" hidden></div>
+  </div>
+  <canvas id="paper" aria-hidden="true"></canvas>
+  <svg id="over" aria-hidden="true"></svg>
+  <div id="welcome" hidden><span>This is an example to try things on.</span><button id="welcomeopen" class="main">Open your photo</button><button id="welcomeclose">Keep trying</button></div>
+  <div id="busy" hidden></div>
+  <div id="drop" hidden>Drop your photo here</div>
+</main>
+<div id="status">
+  <span id="info"></span>
+  <div id="zoom">
+    <button id="zout" title="Zoom out (−)" aria-label="Zoom out">−</button>
+    <button id="z100" title="Show at real size (1)">100%</button>
+    <button id="zin" title="Zoom in (+)" aria-label="Zoom in">+</button>
+    <button id="zfit" title="Show the whole photo (0)">Show all</button>
+  </div>
+</div>
+
+<aside>
+<div id="panel">
+  <section data-panel="adjust"><h2>Light and color</h2>
+    <svg id="hist" viewBox="0 0 256 72" preserveAspectRatio="none" role="img" aria-label="Chart of red, green and blue from dark to bright"></svg>
+    <div class="ends" title="A tall hill means many parts of the photo have that brightness."><span>Dark</span><span>Bright</span></div>
+    <p>Drag a slider and watch the photo change. Double-click a slider to reset it.</p><div id="adjs"></div></section>
+
+  <section data-panel="filters">
+    <h2>Filters</h2>
+    <p>Click a style to try it. Your original is always kept.</p>
+    <div id="opts" hidden>
+      <div id="kernel" role="group" aria-label="3 by 3 grid of numbers"><p>For experts: each pixel is mixed with its neighbors using these 9 numbers. The middle one is the pixel itself.</p><div class="cells three" id="kgrid"></div></div>
+    </div>
+    <div id="looks"></div>
+  </section>
+
+  <section data-panel="crop">
+    <h2>Crop and turn</h2>
+    <p>Drag on the photo to choose the part you want to keep.</p>
+    <select id="ratio" aria-label="Shape">
+      <option value="0">Any shape</option><option value="orig">Same shape as photo</option><option value="1">Square (1:1)</option>
+      <option value="0.8">Tall post (4:5)</option><option value="1.5">Photo print (3:2)</option><option value="1.3333333">Standard (4:3)</option>
+      <option value="1.7777778">Wide screen (16:9)</option><option value="0.5625">Phone story (9:16)</option>
+    </select>
+    <div class="cells" id="cropnum"></div>
+    <div class="row"><button id="cropreset">Clear</button><button id="cropgo" class="main">Crop photo</button></div>
+    <h3>Turn and flip</h3>
+    <div class="row"><button data-op='{"t":"turn","deg":-90}'>Turn left</button><button data-op='{"t":"turn","deg":90}'>Turn right</button></div>
+    <div class="row"><button data-op='{"t":"flip","v":false}'>Mirror</button><button data-op='{"t":"flip","v":true}'>Upside down</button></div>
+    <div id="angle"></div>
+    <details><summary>Move the photo inside its frame</summary>
+      <p>Uses pixels, the tiny dots a photo is made of. Use minus numbers for left or up.</p>
+      <div class="cells three"><label>Right<input type="number" id="sx" value="0"></label><label>Down<input type="number" id="sy" value="0"></label><button id="shift">Move</button></div>
+    </details>
+  </section>
+
+  <section data-panel="cutout">
+    <h2>Background</h2>
+    <p>Keeps your subject and removes what is behind it. Works best when the background is plain and one color.</p>
+    <button id="cut" class="main wide">Remove background</button>
+    <div id="cutopts" hidden>
+      <div id="tol"></div>
+      <h3>New background</h3>
+      <div class="seg" role="group" aria-label="New background"><button data-fill="none">See-through</button><button data-fill="white">White</button><button data-fill="black">Black</button></div>
+    </div>
+  </section>
+
+  <section data-panel="text">
+    <h2>Text</h2>
+    <p id="textnone">Add words to your photo, then drag them where you want. Click any text on the photo to change it.</p>
+    <button id="addtext" class="main wide">Add text</button>
+    <div id="textopts" hidden>
+      <h3><label for="words">Your words</label></h3>
+      <textarea id="words" rows="3"></textarea>
+      <h3>Letter style</h3>
+      <div id="fonts" role="group" aria-label="Letter style"></div>
+      <div class="row"><button id="bold"><b>Bold</b></button><button id="italic"><i>Slanted</i></button></div>
+      <h3>Color</h3><div id="textcolor"></div>
+      <h3>Make it stand out</h3>
+      <div class="seg" role="group" aria-label="Make it stand out"><button data-style="plain">Plain</button><button data-style="shadow">Shadow</button><button data-style="outline">Outline</button><button data-style="box">Box</button></div>
+      <h3>Line up</h3>
+      <div class="seg" role="group" aria-label="Line up"><button data-align="left">Left</button><button data-align="center">Middle</button><button data-align="right">Right</button></div>
+    </div>
+  </section>
+
+  <section data-panel="draw">
+    <h2>Draw</h2>
+    <p>Pick a brush and draw on the photo. Hold the space bar to move the view instead.</p>
+    <div class="seg" role="group" aria-label="Brush"><button data-brush="pen">Pen</button><button data-brush="marker">Marker</button><button data-brush="soft">Soft</button><button data-brush="eraser">Eraser</button></div>
+    <p id="brushnote"></p>
+    <div id="brushsize"></div>
+    <div id="brushcolor"><h3>Color</h3></div>
+    <details><summary>Keep drawings apart</summary><p>New lines join your last drawing. Start a new layer to move or hide the next ones on their own.</p><button id="newdraw" class="wide">New drawing layer</button></details>
+  </section>
+
+  <section data-panel="layers">
+    <h2>Layers</h2>
+    <p>Things you add sit on top of your photo like stickers. The one at the top of this list is in front.</p>
+    <div class="row"><button id="ltext">Add text</button><button id="ldraw">Draw</button><button id="lpicture">Add picture</button></div>
+    <ul id="layerlist"></ul>
+  </section>
+
+  <div id="selbox" hidden>
+    <h3>Selected layer</h3>
+    <p>On the photo, drag to move it, pull a corner to resize, or use the orange dot to turn it.</p>
+    <div id="selsliders"></div>
+    <div class="row"><button id="front">Bring forward</button><button id="back">Send back</button></div>
+    <div class="row"><button id="lcenter">Put in middle</button><button id="copy" title="Copy (Ctrl+D)">Copy</button><button id="remove" title="Delete (Delete key)">Delete</button></div>
+    <details><summary>Exact position</summary><div class="cells two"><label>From left, pixels<input type="number" id="lx"></label><label>From top, pixels<input type="number" id="ly"></label></div></details>
+  </div>
+
+  <section data-panel="objects">
+    <h2>Objects</h2>
+    <p id="found" role="status"></p>
+    <button id="boxcrop" class="wide" hidden>Crop to selected object</button>
+    <div id="objects"></div>
+    <label class="check" id="boxsave" hidden><input type="checkbox" id="withboxes">Show the boxes in the saved photo</label>
+    <h3>Color each object</h3>
+    <p>Choose an area. Every separate thing in it gets its own color on white.</p>
+    <div class="row"><button id="region" aria-pressed="false">Choose an area</button><button id="paint" disabled>Color them</button></div>
+  </section>
+
+  <section data-panel="details">
+    <h2>Details</h2>
+    <dl id="facts"></dl>
+    <details><summary>Measuring tools</summary>
+      <h3>Cross lines</h3>
+      <p>Lines that mark a point, for measuring. They are not saved with the photo.</p>
+      <label class="check"><input type="checkbox" id="mark">Show cross lines</label>
+      <div class="cells three"><label>From left<input type="number" id="mx"></label><label>From top<input type="number" id="my"></label><button id="mcenter">Middle</button></div>
+      <h3>Where the bright parts are</h3>
+      <p style="margin:0">From left to right</p><svg class="proj" id="cols" viewBox="0 0 120 64" preserveAspectRatio="none" role="img" aria-label="Bright parts from left to right"></svg>
+      <p style="margin:0">From top to bottom</p><svg class="proj" id="rows" viewBox="0 0 120 64" preserveAspectRatio="none" role="img" aria-label="Bright parts from top to bottom"></svg>
+    </details>
+  </section>
+</div>
+<details id="dock" open><summary>History</summary><ol id="steps"></ol></details>
+</aside>
+
+<dialog id="export" aria-labelledby="exh">
+  <form method="dialog">
+    <h2 id="exh">Save your photo</h2>
+    <label>File name<input type="text" id="fname"></label>
+    <label>File type<select id="ftype"><option value="image/png">PNG, best quality, keeps see-through areas</option><option value="image/jpeg">JPEG, smaller file, opens everywhere</option><option value="image/webp">WebP, smallest file, for websites</option></select></label>
+    <p id="fnote" hidden>JPEG can't have see-through areas, so they will be white. Choose PNG to keep them.</p>
+    <div id="fq"></div>
+    <label>Size<select id="fsize"></select></label>
+    <div class="row" style="margin-top:20px"><button type="button" id="excancel">Cancel</button><button class="main" value="ok">Save</button></div>
+  </form>
+</dialog>
+<dialog id="ask" aria-labelledby="askh">
+  <form method="dialog">
+    <h2 id="askh">Open a new photo?</h2>
+    <p>Your edits to this photo aren't saved and will be lost.</p>
+    <div class="row" style="margin-top:20px"><button value="no">Keep editing</button><button class="main" value="ok">Open new photo</button></div>
+  </form>
+</dialog>
+<dialog id="helpbox" aria-labelledby="helph">
+  <form method="dialog">
+    <h2 id="helph">How it works</h2>
+    <ol><li><b>Open a photo</b> with the button at the top, or drag one onto the page.</li><li><b>Pick a tool</b>, such as Light, Crop or Text, and try it.</li><li><b>Changed your mind?</b> Use Undo as many times as you like, or Start over.</li><li><b>Save</b> makes a new file. Your original photo is never changed.</li></ol>
+    <p>Your photo stays on this device while you edit. It isn't uploaded.</p>
+    <h3>Handy keys</h3>
+    <dl><dt>Ctrl+Z</dt><dd>Undo</dd><dt>Ctrl+S</dt><dd>Save the photo</dd><dt>Mouse wheel</dt><dd>Zoom in or out</dd><dt>[ and ]</dt><dd>Smaller or larger brush</dd><dt>Arrow keys</dt><dd>Nudge the selected layer</dd><dt>Delete</dt><dd>Remove the selected layer</dd></dl>
+    <button class="main wide">Got it</button>
+  </form>
+</dialog>
+<div id="toast" role="status" hidden></div>
+<input type="file" id="file" accept="image/*" hidden>
+<input type="file" id="picfile" accept="image/*" hidden>
+
+</body>
+</html>
